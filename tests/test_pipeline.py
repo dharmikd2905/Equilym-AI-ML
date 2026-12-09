@@ -85,6 +85,20 @@ def test_predict_missing_model_raises() -> None:
 
 def test_fastapi_endpoints() -> None:
     client = TestClient(app)
+
+    home = client.get("/")
+    assert home.status_code == 200
+    assert "SMS Spam Detection" in home.text
+
+    report = client.get("/api/report")
+    assert report.status_code == 200
+    report_data = report.json()
+    assert report_data["metrics"]["selected_model"] == "logistic_regression"
+    assert len(report_data["misclassified_examples"]) >= 3
+
+    fig = client.get("/artifacts/exploration.png")
+    assert fig.status_code == 200
+
     health = client.get("/health")
     assert health.status_code == 200
     assert health.json() == {"status": "ok"}

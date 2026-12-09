@@ -36,7 +36,10 @@ python -m pytest -v
 uvicorn app:app --host 127.0.0.1 --port 8000
 ```
 
-When the FastAPI server is running, `GET /health` returns `{"status": "ok"}`, `POST /predict` accepts JSON such as `{"message":"Free entry in 2 a wkly comp to win FA Cup final tkts"}`, non-string values for `message` return HTTP 422 (`StrictStr` validation), and interactive Swagger docs are available at `http://127.0.0.1:8000/docs`.
+When the FastAPI server is running:
+- **Interactive Web Dashboard & Documentation UI:** `http://127.0.0.1:8000/` (live classifier, CV/test metrics, confusion matrix, EDA figures, masked error analysis, and API/CLI reference)
+- **OpenAPI / Swagger Docs & ReDoc:** `http://127.0.0.1:8000/docs` and `http://127.0.0.1:8000/redoc`
+- **API Endpoints:** `GET /health`, `GET /api/report`, and `POST /predict` (e.g., `{"message":"Free entry in 2 a wkly comp to win FA Cup final tkts"}`). Non-string `message` values return HTTP 422 (`StrictStr` validation).
 
 ## Method and engineering decisions
 

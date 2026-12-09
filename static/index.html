@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SMS Spam Detection — ML Dashboard &amp; Documentation</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-alt: #f8fafc;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --subtle: #64748b;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --ham: #0f766e;
+      --ham-bg: #ecfdf5;
+      --ham-border: #99f6e4;
+      --spam: #dc2626;
+      --spam-bg: #fef2f2;
+      --spam-border: #fecaca;
+      --warn: #b45309;
+      --warn-bg: #fffbeb;
+      --radius: 12px;
+      --shadow: 0 1px 3px rgba(15, 23, 42, 0.06), 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+    }
+
+    .topbar {
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 16px 24px;
+      border-bottom: 1px solid #1e293b;
+    }
+    .topbar-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand h1 {
+      margin: 0;
+      font-size: 1.25rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.85rem;
+      color: #94a3b8;
+    }
+    .topbar-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      border: 1px solid rgba(16, 185, 129, 0.3);
+    }
+    .status-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #10b981;
+    }
+    .nav-link {
+      color: #e2e8f0;
+      text-decoration: none;
+      font-size: 0.84rem;
+      font-weight: 500;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      transition: background 0.15s ease;
+    }
+    .nav-link:hover { background: #1e293b; }
+
+    .container {
+      max-width: 1180px;
+      margin: 24px auto 48px;
+      padding: 0 20px;
+      display: grid;
+      gap: 20px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+    }
+    .kpi-label {
+      font-size: 0.78rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--subtle);
+      font-weight: 600;
+    }
+    .kpi-value {
+      font-size: 1.65rem;
+      font-weight: 700;
+      margin-top: 4px;
+      color: var(--text);
+    }
+    .kpi-sub {
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .main-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.9fr;
+      gap: 20px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .main-grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 22px;
+      box-shadow: var(--shadow);
+      min-width: 0;
+    }
+    .card h2 {
+      margin: 0 0 4px;
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+    .card-desc {
+      margin: 0 0 14px;
+      font-size: 0.88rem;
+      color: var(--muted);
+    }
+
+    textarea {
+      width: 100%;
+      min-height: 118px;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      color: var(--text);
+      background: var(--surface-alt);
+      border: 1px solid #cbd5e1;
+      border-radius: 10px;
+      resize: vertical;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+    textarea:focus {
+      outline: none;
+      border-color: var(--primary);
+      background: #fff;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+
+    .input-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 8px;
+      font-size: 0.8rem;
+      color: var(--subtle);
+    }
+
+    .preset-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 14px 0;
+    }
+    .preset-btn {
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--muted);
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 0.8rem;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .preset-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+      background: #eff6ff;
+    }
+
+    .actions-row {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+    }
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      border: none;
+      border-radius: 9px;
+      padding: 10px 18px;
+      font-size: 0.92rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-primary:disabled { opacity: 0.6; cursor: not-allowed; }
+    .btn-secondary {
+      background: #fff;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 10px 14px;
+      font-size: 0.9rem;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .btn-secondary:hover { background: var(--surface-alt); }
+
+    .result-box {
+      border-radius: 10px;
+      padding: 16px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+    }
+    .result-box.ham {
+      background: var(--ham-bg);
+      border-color: var(--ham-border);
+    }
+    .result-box.spam {
+      background: var(--spam-bg);
+      border-color: var(--spam-border);
+    }
+    .result-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    .verdict-badge {
+      font-size: 0.88rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 4px 12px;
+      border-radius: 999px;
+    }
+    .verdict-badge.ham { background: var(--ham); color: #fff; }
+    .verdict-badge.spam { background: var(--spam); color: #fff; }
+    .verdict-badge.idle { background: #cbd5e1; color: #334155; }
+
+    .prob-row { margin-bottom: 10px; }
+    .prob-label {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+    .bar-track {
+      height: 10px;
+      background: rgba(15, 23, 42, 0.08);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.3s ease;
+    }
+    .bar-fill.ham { background: var(--ham); }
+    .bar-fill.spam { background: var(--spam); }
+
+    .note-banner {
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+      background: var(--warn-bg);
+      color: var(--warn);
+      border: 1px solid #fde68a;
+    }
+
+    .history-list {
+      margin-top: 14px;
+      display: grid;
+      gap: 8px;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      font-size: 0.82rem;
+      cursor: pointer;
+    }
+    .history-item:hover { border-color: #94a3b8; }
+    .history-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: var(--muted);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+      margin-bottom: 18px;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn:hover { background: var(--surface-alt); color: var(--text); }
+    .tab-btn.active {
+      background: #eff6ff;
+      color: var(--primary);
+      border-color: #bfdbfe;
+    }
+    .tab-panel { display: none; }
+    .tab-panel.active { display: block; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+      margin: 10px 0 18px;
+    }
+    th, td {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: top;
+    }
+    th {
+      background: var(--surface-alt);
+      font-weight: 600;
+      color: var(--muted);
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+    tr.highlight-row td {
+      background: #eff6ff;
+      font-weight: 600;
+    }
+
+    .cm-grid {
+      display: grid;
+      grid-template-columns: auto 1fr 1fr;
+      gap: 8px;
+      max-width: 520px;
+      align-items: center;
+      margin: 12px 0;
+    }
+    .cm-head {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--subtle);
+      text-align: center;
+      text-transform: uppercase;
+    }
+    .cm-cell {
+      padding: 14px;
+      border-radius: 10px;
+      text-align: center;
+      border: 1px solid var(--border);
+    }
+    .cm-good { background: #ecfdf5; border-color: #a7f3d0; }
+    .cm-err { background: #fff7ed; border-color: #fed7aa; }
+    .cm-num { font-size: 1.35rem; font-weight: 700; }
+    .cm-cap { font-size: 0.78rem; color: var(--muted); }
+
+    .figures-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 16px;
+      margin-top: 12px;
+    }
+    .figure-frame {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      background: #fff;
+    }
+    .figure-frame img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-radius: 6px;
+    }
+    .figure-caption {
+      margin-top: 8px;
+      font-size: 0.83rem;
+      color: var(--muted);
+    }
+
+    .callout {
+      padding: 14px 16px;
+      border-radius: 10px;
+      border-left: 4px solid var(--primary);
+      background: #f8fafc;
+      margin: 12px 0;
+      font-size: 0.9rem;
+    }
+    .callout strong { display: block; margin-bottom: 4px; }
+
+    pre {
+      background: #0f172a;
+      color: #e2e8f0;
+      padding: 14px 16px;
+      border-radius: 10px;
+      overflow-x: auto;
+      font-size: 0.83rem;
+      line-height: 1.5;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .inline-code {
+      background: #f1f5f9;
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 0.84em;
+      color: #0f172a;
+    }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <h1>SMS Spam Detection</h1>
+        <p>Leakage-Safe TF-IDF (1,2)-gram + Balanced Logistic Regression • Technical Assessment Set D</p>
+      </div>
+      <div class="topbar-actions">
+        <span class="status-pill" id="api-status"><span class="status-dot"></span> Checking API…</span>
+        <a class="nav-link" href="/docs" target="_blank" rel="noopener">Swagger Docs (/docs)</a>
+        <a class="nav-link" href="/redoc" target="_blank" rel="noopener">ReDoc (/redoc)</a>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- KPI Summary -->
+    <section class="kpi-grid" aria-label="Model performance summary">
+      <div class="kpi-card">
+        <div class="kpi-label">Held-Out Accuracy</div>
+        <div class="kpi-value" id="kpi-acc">—</div>
+        <div class="kpi-sub">80/20 stratified split (seed=42)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Spam Precision</div>
+        <div class="kpi-value" id="kpi-prec">—</div>
+        <div class="kpi-sub">Low false-alarm rate (ham blocked)</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Spam Recall</div>
+        <div class="kpi-value" id="kpi-rec">—</div>
+        <div class="kpi-sub">Spam caught on unseen test set</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Spam F1 Score</div>
+        <div class="kpi-value" id="kpi-f1">—</div>
+        <div class="kpi-sub">Selected by 5-fold CV spam F1</div>
+      </div>
+    </section>
+
+    <!-- Interactive Classifier -->
+    <section class="main-grid">
+      <div class="card">
+        <h2>Live SMS Classifier</h2>
+        <p class="card-desc">Enter any SMS message to classify it in real time using the serialized scikit-learn pipeline.</p>
+        <textarea id="sms-input" placeholder="Type or paste an SMS message here... (Ctrl + Enter to classify)"></textarea>
+        <div class="input-meta">
+          <span id="char-count">0 characters</span>
+          <span>Shortcut: Ctrl + Enter</span>
+        </div>
+
+        <div class="preset-row" aria-label="Sample SMS messages">
+          <button type="button" class="preset-btn" data-text="Congratulations! You have won a prize. Reply now to claim your reward.">Spam: Prize Alert</button>
+          <button type="button" class="preset-btn" data-text="Hey, are we still meeting for lunch at 1pm?">Ham: Casual Reply</button>
+          <button type="button" class="preset-btn" data-text="Sir, i am waiting for your call, once free please call me.">Edge Case: Callback Ham</button>
+          <button type="button" class="preset-btn" data-text="">Edge Case: Empty Input</button>
+        </div>
+
+        <div class="actions-row">
+          <button type="button" id="predict-btn" class="btn-primary">Classify Message</button>
+          <button type="button" id="clear-btn" class="btn-secondary">Clear</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>Prediction Output</h2>
+        <p class="card-desc">Class verdict and calibrated pipeline probabilities from <span class="inline-code">POST /predict</span>.</p>
+
+        <div class="result-box" id="result-box">
+          <div class="result-header">
+            <span class="verdict-badge idle" id="verdict-badge">Waiting for input</span>
+            <span id="confidence-text" style="font-size:0.85rem;color:var(--muted);">—</span>
+          </div>
+
+          <div class="prob-row">
+            <div class="prob-label">
+              <span>Ham (Legitimate)</span>
+              <span id="prob-ham-val">0.0%</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill ham" id="prob-ham-bar"></div></div>
+          </div>
+
+          <div class="prob-row" style="margin-bottom:0;">
+            <div class="prob-label">
+              <span>Spam (Unsolicited)</span>
+              <span id="prob-spam-val">0.0%</span>
+            </div>
+            <div class="bar-track"><div class="bar-fill spam" id="prob-spam-bar"></div></div>
+          </div>
+
+          <div class="note-banner" id="result-note" style="display:none;"></div>
+        </div>
+
+        <div id="history-container" style="display:none;">
+          <div style="margin-top:14px;font-size:0.8rem;font-weight:600;color:var(--subtle);text-transform:uppercase;">Recent Checks</div>
+          <div class="history-list" id="history-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tabbed Evaluation & Documentation -->
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button type="button" class="tab-btn active" data-tab="eval">Model Evaluation</button>
+        <button type="button" class="tab-btn" data-tab="eda">EDA &amp; Visualizations</button>
+        <button type="button" class="tab-btn" data-tab="errors">Error Analysis &amp; Reasoning</button>
+        <button type="button" class="tab-btn" data-tab="docs">Documentation &amp; CLI / API</button>
+      </div>
+
+      <!-- Tab 1: Evaluation -->
+      <div class="tab-panel active" id="tab-eval">
+        <h2>5-Fold Stratified Cross-Validation &amp; Held-Out Test Matrix</h2>
+        <p class="card-desc">TF-IDF is fit strictly inside each fold of <span class="inline-code">StratifiedKFold(n_splits=5, shuffle=True, random_state=42)</span>.</p>
+
+        <table>
+          <thead>
+            <tr>
+              <th>Model</th>
+              <th>CV Accuracy</th>
+              <th>CV Spam Precision</th>
+              <th>CV Spam Recall</th>
+              <th>CV Spam F1</th>
+            </tr>
+          </thead>
+          <tbody id="cv-table-body"></tbody>
+        </table>
+
+        <h3 style="margin:14px 0 6px;font-size:0.98rem;">Held-Out Test Confusion Matrix &amp; Operational Trade-Off</h3>
+        <div class="cm-grid" id="cm-grid"></div>
+        <div class="callout">
+          <strong>False Positives vs. False Negatives</strong>
+          False positives (<b>ham blocked</b>) risk hiding legitimate personal or banking SMS messages. False negatives (<b>spam allowed</b>) let unwanted promotional or phishing texts into the inbox. Balanced Logistic Regression maximizes minority-class F1 (`0.942`) with `8` false alarms and `7` missed spam messages on the held-out test set.
+        </div>
+      </div>
+
+      <!-- Tab 2: EDA -->
+      <div class="tab-panel" id="tab-eda">
+        <h2>Exploratory Data Analysis &amp; Deduplication Policy</h2>
+        <p class="card-desc" id="eda-summary-line">Loading dataset exploration metrics…</p>
+
+        <div class="callout">
+          <strong>Key Message-Length Findings</strong>
+          <ul style="margin:6px 0 0 18px;padding:0;" id="eda-findings"></ul>
+        </div>
+
+        <div class="figures-grid">
+          <div class="figure-frame">
+            <img src="/artifacts/exploration.png" alt="Class balance and message length distributions" />
+            <div class="figure-caption">Figure 1: Cleaned class balance (87.6% ham / 12.4% spam), character-length density clipped at 250 chars with medians, and full-range outlier boxplot.</div>
+          </div>
+          <div class="figure-frame">
+            <img src="/artifacts/evaluation.png" alt="5-fold CV model comparison and held-out confusion matrix" />
+            <div class="figure-caption">Figure 2: 5-fold stratified CV comparison across baselines and held-out test confusion matrix for the selected Logistic Regression pipeline.</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 3: Errors & Special Reasoning -->
+      <div class="tab-panel" id="tab-errors">
+        <h2>Held-Out Misclassifications (Masked) &amp; Special Reasoning</h2>
+        <p class="card-desc">All URLs, emails, postcodes, PO boxes, phone numbers, currency amounts, and corpus names are redacted before display.</p>
+
+        <table>
+          <thead>
+            <tr>
+              <th style="width:90px;">Actual</th>
+              <th style="width:95px;">Predicted</th>
+              <th>Masked SMS Text</th>
+            </tr>
+          </thead>
+          <tbody id="error-table-body"></tbody>
+        </table>
+
+        <div class="callout">
+          <strong>Special Reasoning Question: Why can fitting TF-IDF before train/test splitting inflate test performance even if the model never sees test labels?</strong>
+          Fitting <span class="inline-code">TfidfVectorizer</span> before splitting leaks information from held-out test texts into (1) <b>vocabulary selection</b> (test-only tokens enter the feature dictionary instead of being unseen OOV words) and (2) <b>IDF weights</b> (test document frequencies shift feature scaling). Placing TF-IDF inside the sklearn <span class="inline-code">Pipeline</span> keeps preprocessing strictly confined to training data.
+        </div>
+
+        <div class="callout" style="border-left-color:#b45309;">
+          <strong>Known Limitations</strong>
+          The UCI corpus (2011) is relatively small and older English SMS data; bag-of-n-grams cannot deeply reason about conversational pretexts (e.g., polite callback spam or legitimate security alerts sharing phishing terms), and production deployments should calibrate decision thresholds to explicit business costs.
+        </div>
+      </div>
+
+      <!-- Tab 4: Documentation -->
+      <div class="tab-panel" id="tab-docs">
+        <h2>Reproducibility, CLI Usage &amp; API Reference</h2>
+        <p class="card-desc">System requirements: Python 3.10+, CPU only, dependencies pinned in <span class="inline-code">requirements.txt</span>.</p>
+
+        <h3 style="margin:12px 0 6px;font-size:0.95rem;">1. Setup, Training, Testing &amp; CLI Inference</h3>
+        <pre><code>py -3.10 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+
+# Train pipeline, generate artifacts &amp; figures
+python train.py --data SMSSpamCollection --output-dir artifacts
+
+# Predict via CLI (plain text or file input)
+python predict.py "Congratulations! You have won a prize. Reply now to claim your reward."
+python predict.py --file example_sms.txt
+
+# Run automated test suite
+python -m pytest -v
+
+# Start web UI &amp; FastAPI server
+uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
+
+        <h3 style="margin:16px 0 6px;font-size:0.95rem;">2. HTTP Endpoints</h3>
+        <table>
+          <thead>
+            <tr>
+              <th>Method &amp; Path</th>
+              <th>Purpose</th>
+              <th>Validation / Notes</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="inline-code">GET /</span></td>
+              <td>Interactive UI &amp; documentation dashboard</td>
+              <td>Loads live stats from <span class="inline-code">/api/report</span></td>
+            </tr>
+            <tr>
+              <td><span class="inline-code">GET /health</span></td>
+              <td>Service readiness check</td>
+              <td>Returns <span class="inline-code">{"status": "ok"}</span></td>
+            </tr>
+            <tr>
+              <td><span class="inline-code">POST /predict</span></td>
+              <td>Single-SMS classification</td>
+              <td>Uses Pydantic <span class="inline-code">StrictStr</span>; rejects non-strings with HTTP 422; blank strings return safe default <span class="inline-code">ham</span></td>
+            </tr>
+            <tr>
+              <td><span class="inline-code">GET /docs</span></td>
+              <td>OpenAPI / Swagger interactive reference</td>
+              <td>Auto-generated schema &amp; examples</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3 style="margin:16px 0 6px;font-size:0.95rem;">3. Example <span class="inline-code">POST /predict</span> Request</h3>
+        <pre><code>curl -X POST http://127.0.0.1:8000/predict ^
+  -H "Content-Type: application/json" ^
+  -d "{\"message\": \"Free entry in 2 a wkly comp to win FA Cup final tkts\"}"</code></pre>
+
+        <p style="font-size:0.85rem;color:var(--muted);margin-top:12px;">
+          Dataset source: Almeida, T.A. &amp; Hidalgo, J.M.G. (2011), <a href="https://archive.ics.uci.edu/dataset/228/sms+spam+collection" target="_blank" rel="noopener">UCI SMS Spam Collection (Dataset 228)</a>. AI assistance was used for code structuring, UI/documentation drafting, and review; all metrics and tests were executed and verified locally.
+        </p>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const smsInput = document.getElementById("sms-input");
+    const charCount = document.getElementById("char-count");
+    const predictBtn = document.getElementById("predict-btn");
+    const clearBtn = document.getElementById("clear-btn");
+    const resultBox = document.getElementById("result-box");
+    const verdictBadge = document.getElementById("verdict-badge");
+    const confidenceText = document.getElementById("confidence-text");
+    const probHamVal = document.getElementById("prob-ham-val");
+    const probSpamVal = document.getElementById("prob-spam-val");
+    const probHamBar = document.getElementById("prob-ham-bar");
+    const probSpamBar = document.getElementById("prob-spam-bar");
+    const resultNote = document.getElementById("result-note");
+    const historyContainer = document.getElementById("history-container");
+    const historyList = document.getElementById("history-list");
+    const recentChecks = [];
+
+    function pct(val) {
+      return (val * 100).toFixed(1) + "%";
+    }
+
+    function escapeHtml(str) {
+      const div = document.createElement("div");
+      div.textContent = str;
+      return div.innerHTML;
+    }
+
+    smsInput.addEventListener("input", () => {
+      charCount.textContent = `${smsInput.value.length} character${smsInput.value.length === 1 ? "" : "s"}`;
+    });
+
+    smsInput.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+        e.preventDefault();
+        runPrediction();
+      }
+    });
+
+    document.querySelectorAll(".preset-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        smsInput.value = btn.dataset.text;
+        smsInput.dispatchEvent(new Event("input"));
+        runPrediction();
+      });
+    });
+
+    clearBtn.addEventListener("click", () => {
+      smsInput.value = "";
+      smsInput.dispatchEvent(new Event("input"));
+      resultBox.className = "result-box";
+      verdictBadge.className = "verdict-badge idle";
+      verdictBadge.textContent = "Waiting for input";
+      confidenceText.textContent = "—";
+      probHamVal.textContent = "0.0%";
+      probSpamVal.textContent = "0.0%";
+      probHamBar.style.width = "0%";
+      probSpamBar.style.width = "0%";
+      resultNote.style.display = "none";
+    });
+
+    predictBtn.addEventListener("click", runPrediction);
+
+    async function runPrediction() {
+      predictBtn.disabled = true;
+      predictBtn.textContent = "Classifying…";
+      try {
+        const resp = await fetch("/predict", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ message: smsInput.value }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          throw new Error(data.detail || "Prediction failed");
+        }
+        renderPrediction(smsInput.value, data);
+      } catch (err) {
+        resultNote.style.display = "block";
+        resultNote.textContent = "Error: " + err.message;
+      } finally {
+        predictBtn.disabled = false;
+        predictBtn.textContent = "Classify Message";
+      }
+    }
+
+    function renderPrediction(text, data) {
+      const label = data.label;
+      const hamP = data.probabilities.ham ?? 0;
+      const spamP = data.probabilities.spam ?? 0;
+      const topP = Math.max(hamP, spamP);
+
+      resultBox.className = `result-box ${label}`;
+      verdictBadge.className = `verdict-badge ${label}`;
+      verdictBadge.textContent = label.toUpperCase();
+      confidenceText.textContent = `Confidence: ${pct(topP)}`;
+
+      probHamVal.textContent = pct(hamP);
+      probSpamVal.textContent = pct(spamP);
+      probHamBar.style.width = `${(hamP * 100).toFixed(2)}%`;
+      probSpamBar.style.width = `${(spamP * 100).toFixed(2)}%`;
+
+      if (data.note) {
+        resultNote.style.display = "block";
+        resultNote.textContent = data.note;
+      } else {
+        resultNote.style.display = "none";
+      }
+
+      recentChecks.unshift({ text, label, topP });
+      if (recentChecks.length > 5) recentChecks.pop();
+      renderHistory();
+    }
+
+    function renderHistory() {
+      if (!recentChecks.length) return;
+      historyContainer.style.display = "block";
+      historyList.innerHTML = recentChecks
+        .map((item, idx) => {
+          const preview = item.text.trim() ? escapeHtml(item.text) : "(empty / whitespace input)";
+          const color = item.label === "spam" ? "var(--spam)" : "var(--ham)";
+          return `<div class="history-item" data-idx="${idx}">
+            <span class="history-text">${preview}</span>
+            <strong style="color:${color};white-space:nowrap;">${item.label.toUpperCase()} (${pct(item.topP)})</strong>
+          </div>`;
+        })
+        .join("");
+
+      historyList.querySelectorAll(".history-item").forEach((el) => {
+        el.addEventListener("click", () => {
+          const item = recentChecks[Number(el.dataset.idx)];
+          smsInput.value = item.text;
+          smsInput.dispatchEvent(new Event("input"));
+          runPrediction();
+        });
+      });
+    }
+
+    document.querySelectorAll(".tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+        document.querySelectorAll(".tab-panel").forEach((p) => p.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(`tab-${btn.dataset.tab}`).classList.add("active");
+      });
+    });
+
+    async function loadDashboard() {
+      try {
+        const healthResp = await fetch("/health");
+        const health = await healthResp.json();
+        const pill = document.getElementById("api-status");
+        pill.innerHTML = `<span class="status-dot"></span> API ${health.status === "ok" ? "Online" : "Check"}`;
+      } catch {
+        document.getElementById("api-status").textContent = "API Offline";
+      }
+
+      try {
+        const repResp = await fetch("/api/report");
+        const rep = await repResp.json();
+        const m = rep.metrics;
+        const e = rep.exploration;
+
+        if (m && m.test) {
+          document.getElementById("kpi-acc").textContent = (m.test.accuracy * 100).toFixed(2) + "%";
+          document.getElementById("kpi-prec").textContent = m.test.spam_precision.toFixed(3);
+          document.getElementById("kpi-rec").textContent = m.test.spam_recall.toFixed(3);
+          document.getElementById("kpi-f1").textContent = m.test.spam_f1.toFixed(3);
+
+          const names = {
+            dummy: "Dummy (Most Frequent)",
+            naive_bayes: "Multinomial Naive Bayes (alpha=0.3)",
+            logistic_regression: "Logistic Regression (balanced, C=3.0)",
+          };
+          const fmt = (obj) => `${obj.mean.toFixed(3)} ± ${obj.std.toFixed(3)}`;
+          const cvRows = Object.entries(m.cross_validation).map(([k, v]) => {
+            const cls = k === m.selected_model ? "highlight-row" : "";
+            const badge = k === m.selected_model ? " (Selected)" : "";
+            return `<tr class="${cls}">
+              <td>${names[k] || k}${badge}</td>
+              <td>${fmt(v.accuracy)}</td>
+              <td>${fmt(v.spam_precision)}</td>
+              <td>${fmt(v.spam_recall)}</td>
+              <td>${fmt(v.spam_f1)}</td>
+            </tr>`;
+          });
+          document.getElementById("cv-table-body").innerHTML = cvRows.join("");
+
+          const cm = m.test.confusion_matrix;
+          document.getElementById("cm-grid").innerHTML = `
+            <div></div>
+            <div class="cm-head">Predicted Ham</div>
+            <div class="cm-head">Predicted Spam</div>
+            <div class="cm-head">Actual Ham</div>
+            <div class="cm-cell cm-good"><div class="cm-num">${cm[0][0]}</div><div class="cm-cap">True Negative (Ham)</div></div>
+            <div class="cm-cell cm-err"><div class="cm-num">${cm[0][1]}</div><div class="cm-cap">False Positive (Ham Blocked)</div></div>
+            <div class="cm-head">Actual Spam</div>
+            <div class="cm-cell cm-err"><div class="cm-num">${cm[1][0]}</div><div class="cm-cap">False Negative (Spam Missed)</div></div>
+            <div class="cm-cell cm-good"><div class="cm-num">${cm[1][1]}</div><div class="cm-cap">True Positive (Spam Caught)</div></div>
+          `;
+        }
+
+        if (e && e.message_length_by_class) {
+          document.getElementById("eda-summary-line").textContent =
+            `Loaded ${e.rows_loaded.toLocaleString()} raw messages (${e.raw_class_counts.ham.toLocaleString()} ham, ${e.raw_class_counts.spam.toLocaleString()} spam). ` +
+            `Removed ${e.exact_duplicate_rows_removed} exact duplicates + ${e.whitespace_case_near_duplicates_removed} whitespace/case near-duplicates ` +
+            `before splitting, leaving ${e.rows_after_cleaning.toLocaleString()} unique messages (${e.class_counts.ham.toLocaleString()} ham / ${e.class_counts.spam.toLocaleString()} spam).`;
+
+          const h = e.message_length_by_class.ham;
+          const s = e.message_length_by_class.spam;
+          document.getElementById("eda-findings").innerHTML = `
+            <li><b>Ham is right-skewed:</b> Mean ${h.mean.toFixed(1)} chars vs. median ${h.median.toFixed(0)} chars (IQR ${h.p25}–${h.p75}, max ${h.max}), pulled up by occasional long personal texts.</li>
+            <li><b>Spam clusters near the 160-char SMS ceiling:</b> Mean ${s.mean.toFixed(1)} chars vs. median ${s.median.toFixed(0)} chars (IQR ${s.p25}–${s.p75}, max ${s.max}) — ~2.8x longer by median than ham, with shorter alerts pulling the mean below the median.</li>
+          `;
+        }
+
+        if (rep.misclassified_examples && rep.misclassified_examples.length) {
+          const errRows = rep.misclassified_examples.slice(0, 8).map((row) => {
+            const predColor = row.predicted === "spam" ? "var(--spam)" : "var(--ham)";
+            return `<tr>
+              <td><strong>${escapeHtml(row.actual)}</strong></td>
+              <td style="color:${predColor};font-weight:700;">${escapeHtml(row.predicted)}</td>
+              <td>${escapeHtml(row.text)}</td>
+            </tr>`;
+          });
+          document.getElementById("error-table-body").innerHTML = errRows.join("");
+        }
+      } catch (err) {
+        console.error("Failed loading report:", err);
+      }
+    }
+
+    loadDashboard();
+  </script>
+</body>
+</html>
