@@ -1,0 +1,90 @@
+{
+  "environment": {
+    "python": "3.13.6",
+    "scikit_learn": "1.6.1",
+    "pandas": "2.2.3",
+    "numpy": "2.2.2"
+  },
+  "feature_config": {
+    "vectorizer": "TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)",
+    "pipeline_leakage_safe": true
+  },
+  "selected_model": "logistic_regression",
+  "selection_rule": "Highest mean CV spam F1, then recall, then precision",
+  "cross_validation": {
+    "dummy": {
+      "accuracy": {
+        "mean": 0.875454398708636,
+        "std": 0.0005138670052097818
+      },
+      "spam_precision": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "spam_recall": {
+        "mean": 0.0,
+        "std": 0.0
+      },
+      "spam_f1": {
+        "mean": 0.0,
+        "std": 0.0
+      }
+    },
+    "naive_bayes": {
+      "accuracy": {
+        "mean": 0.9808561156357767,
+        "std": 0.005247818854338794
+      },
+      "spam_precision": {
+        "mean": 1.0,
+        "std": 0.0
+      },
+      "spam_recall": {
+        "mean": 0.8462021701884638,
+        "std": 0.04259002278850332
+      },
+      "spam_f1": {
+        "mean": 0.9162296647818172,
+        "std": 0.025215972600128155
+      }
+    },
+    "logistic_regression": {
+      "accuracy": {
+        "mean": 0.9857022525497101,
+        "std": 0.0040600912930076
+      },
+      "spam_precision": {
+        "mean": 0.9487816749693245,
+        "std": 0.01874301213621086
+      },
+      "spam_recall": {
+        "mean": 0.9357700361698077,
+        "std": 0.014902619322322732
+      },
+      "spam_f1": {
+        "mean": 0.9422163951988797,
+        "std": 0.01638689275972042
+      }
+    }
+  },
+  "test": {
+    "accuracy": 0.9854651162790697,
+    "spam_precision": 0.937984496124031,
+    "spam_recall": 0.9453125,
+    "spam_f1": 0.9416342412451362,
+    "confusion_matrix_labels": [
+      "ham",
+      "spam"
+    ],
+    "confusion_matrix": [
+      [
+        896,
+        8
+      ],
+      [
+        7,
+        121
+      ]
+    ]
+  }
+}

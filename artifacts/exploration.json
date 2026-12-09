@@ -1,0 +1,51 @@
+{
+  "rows_loaded": 5574,
+  "raw_class_counts": {
+    "ham": 4827,
+    "spam": 747
+  },
+  "label_mapping": {
+    "ham": "legitimate (negative)",
+    "spam": "unsolicited (positive)"
+  },
+  "empty_messages_removed": 0,
+  "conflicting_label_rows_removed": 0,
+  "exact_duplicate_rows_removed": 403,
+  "exact_duplicates_by_class": {
+    "ham": 309,
+    "spam": 94
+  },
+  "whitespace_case_near_duplicates_removed": 12,
+  "total_duplicate_rows_removed": 415,
+  "rows_after_cleaning": 5159,
+  "class_counts": {
+    "ham": 4517,
+    "spam": 642
+  },
+  "message_length_by_class": {
+    "ham": {
+      "mean": 70.90303298649546,
+      "median": 53.0,
+      "std": 56.59378024923021,
+      "min": 2,
+      "p25": 34.0,
+      "p75": 91.0,
+      "max": 910
+    },
+    "spam": {
+      "mean": 137.45171339563862,
+      "median": 148.0,
+      "std": 29.991860651317154,
+      "min": 13,
+      "p25": 131.0,
+      "p75": 157.0,
+      "max": 223
+    }
+  },
+  "split": {
+    "train_fraction": 0.8,
+    "test_fraction": 0.2,
+    "random_state": 42
+  },
+  "duplicate_policy": "Remove empty/whitespace-only messages; drop all rows for normalized texts with conflicting labels; deduplicate by whitespace- and case-normalized text (retaining the first raw copy) before splitting so neither exact nor near-identical texts cross the train/test boundary."
+}

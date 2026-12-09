@@ -1,0 +1,6 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+data/
+SMS_Spam_Detection_Set_D.zip
