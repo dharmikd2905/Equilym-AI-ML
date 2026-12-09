@@ -476,7 +476,7 @@
     <div class="topbar-inner">
       <div class="brand">
         <h1>SMS Spam Detection</h1>
-        <p>Leakage-Safe TF-IDF (1,2)-gram + Balanced Logistic Regression • Technical Assessment Set D</p>
+        <p>Leakage-safe TF-IDF spam classification • Technical Assessment Set D</p>
       </div>
       <div class="topbar-actions">
         <span class="status-pill" id="api-status"><span class="status-dot"></span> Checking API…</span>
@@ -497,7 +497,7 @@
       <div class="kpi-card">
         <div class="kpi-label">Spam Precision</div>
         <div class="kpi-value" id="kpi-prec">—</div>
-        <div class="kpi-sub">Low false-alarm rate (ham blocked)</div>
+        <div class="kpi-sub">Share of spam flags that were correct</div>
       </div>
       <div class="kpi-card">
         <div class="kpi-label">Spam Recall</div>
@@ -516,7 +516,7 @@
       <div class="card">
         <h2>Live SMS Classifier</h2>
         <p class="card-desc">Enter any SMS message to classify it in real time using the serialized scikit-learn pipeline.</p>
-        <textarea id="sms-input" placeholder="Type or paste an SMS message here... (Ctrl + Enter to classify)"></textarea>
+        <textarea id="sms-input" aria-label="SMS text" placeholder="Type or paste an SMS message here... (Ctrl + Enter to classify)"></textarea>
         <div class="input-meta">
           <span id="char-count">0 characters</span>
           <span>Shortcut: Ctrl + Enter</span>
@@ -537,9 +537,9 @@
 
       <div class="card">
         <h2>Prediction Output</h2>
-        <p class="card-desc">Class verdict and calibrated pipeline probabilities from <span class="inline-code">POST /predict</span>.</p>
+        <p class="card-desc">Class verdict and uncalibrated model scores from <span class="inline-code">POST /predict</span>.</p>
 
-        <div class="result-box" id="result-box">
+        <div class="result-box" id="result-box" aria-live="polite">
           <div class="result-header">
             <span class="verdict-badge idle" id="verdict-badge">Waiting for input</span>
             <span id="confidence-text" style="font-size:0.85rem;color:var(--muted);">—</span>
@@ -602,8 +602,17 @@
         <div class="cm-grid" id="cm-grid"></div>
         <div class="callout">
           <strong>False Positives vs. False Negatives</strong>
-          False positives (<b>ham blocked</b>) risk hiding legitimate personal or banking SMS messages. False negatives (<b>spam allowed</b>) let unwanted promotional or phishing texts into the inbox. Balanced Logistic Regression maximizes minority-class F1 (`0.942`) with `8` false alarms and `7` missed spam messages on the held-out test set.
+          False positives (<b>ham flagged</b>) risk hiding legitimate personal or banking SMS messages. False negatives (<b>spam missed</b>) let unwanted promotional or phishing texts into the inbox.
+          <span id="test-outcome"></span>
         </div>
+        <h3 style="margin:14px 0 6px;font-size:0.98rem;">What changes if you move the cutoff?</h3>
+        <p class="card-desc">Training-only out-of-fold predictions. The deployed cutoff stays at 0.50; no alternative cutoff was evaluated on the test set.</p>
+        <table>
+          <thead>
+            <tr><th>Spam score cutoff</th><th>False alarms</th><th>Missed spam</th><th>Spam recall</th></tr>
+          </thead>
+          <tbody id="cutoff-table-body"></tbody>
+        </table>
       </div>
 
       <!-- Tab 2: EDA -->
@@ -631,13 +640,14 @@
       <!-- Tab 3: Errors & Special Reasoning -->
       <div class="tab-panel" id="tab-errors">
         <h2>Held-Out Misclassifications (Masked) &amp; Special Reasoning</h2>
-        <p class="card-desc">All URLs, emails, postcodes, PO boxes, phone numbers, currency amounts, and corpus names are redacted before display.</p>
+        <p class="card-desc">Examples come from the public UCI holdout. Structured identifiers and known personal names are masked before export. Scores are computed on the original SMS.</p>
 
         <table>
           <thead>
             <tr>
               <th style="width:90px;">Actual</th>
               <th style="width:95px;">Predicted</th>
+              <th style="width:100px;">Spam score</th>
               <th>Masked SMS Text</th>
             </tr>
           </thead>
@@ -646,12 +656,12 @@
 
         <div class="callout">
           <strong>Special Reasoning Question: Why can fitting TF-IDF before train/test splitting inflate test performance even if the model never sees test labels?</strong>
-          Fitting <span class="inline-code">TfidfVectorizer</span> before splitting leaks information from held-out test texts into (1) <b>vocabulary selection</b> (test-only tokens enter the feature dictionary instead of being unseen OOV words) and (2) <b>IDF weights</b> (test document frequencies shift feature scaling). Placing TF-IDF inside the sklearn <span class="inline-code">Pipeline</span> keeps preprocessing strictly confined to training data.
+          Fitting <span class="inline-code">TfidfVectorizer</span> before splitting allows test texts to affect (1) <b>vocabulary selection</b> (validation occurrences can move a token across <span class="inline-code">min_df</span>) and (2) <b>IDF weights</b> (test documents shift the scaling of shared terms). The effect need not improve the score, but the holdout is no longer independent. Fitting the complete pipeline inside each fold avoids this.
         </div>
 
         <div class="callout" style="border-left-color:#b45309;">
           <strong>Known Limitations</strong>
-          The UCI corpus (2011) is relatively small and older English SMS data; bag-of-n-grams cannot deeply reason about conversational pretexts (e.g., polite callback spam or legitimate security alerts sharing phishing terms), and production deployments should calibrate decision thresholds to explicit business costs.
+          The UCI corpus (2011) is relatively small and older English SMS data. Bag-of-n-grams can confuse conversational spam with legitimate callbacks or security alerts. Validate on newer data before using these scores or a cutoff for automatic blocking.
         </div>
       </div>
 
@@ -673,7 +683,8 @@ python predict.py "Congratulations! You have won a prize. Reply now to claim you
 python predict.py --file example_sms.txt
 
 # Run automated test suite
-python -m pytest -v
+python -m pip install -r requirements-dev.txt
+python -m pytest -q
 
 # Start web UI &amp; FastAPI server
 uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
@@ -695,13 +706,13 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
             </tr>
             <tr>
               <td><span class="inline-code">GET /health</span></td>
-              <td>Service readiness check</td>
+              <td>Service liveness check</td>
               <td>Returns <span class="inline-code">{"status": "ok"}</span></td>
             </tr>
             <tr>
               <td><span class="inline-code">POST /predict</span></td>
               <td>Single-SMS classification</td>
-              <td>Uses Pydantic <span class="inline-code">StrictStr</span>; rejects non-strings with HTTP 422; blank strings return safe default <span class="inline-code">ham</span></td>
+              <td>Rejects non-strings with HTTP 422; blanks return the <span class="inline-code">ham</span> fallback; missing model returns HTTP 503 for non-blank input</td>
             </tr>
             <tr>
               <td><span class="inline-code">GET /docs</span></td>
@@ -712,9 +723,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
         </table>
 
         <h3 style="margin:16px 0 6px;font-size:0.95rem;">3. Example <span class="inline-code">POST /predict</span> Request</h3>
-        <pre><code>curl -X POST http://127.0.0.1:8000/predict ^
-  -H "Content-Type: application/json" ^
-  -d "{\"message\": \"Free entry in 2 a wkly comp to win FA Cup final tkts\"}"</code></pre>
+        <pre><code>Invoke-RestMethod -Uri http://127.0.0.1:8000/predict -Method Post -ContentType 'application/json' -Body '{"message":"Congratulations! Reply now to claim your prize."}'</code></pre>
 
         <p style="font-size:0.85rem;color:var(--muted);margin-top:12px;">
           Dataset source: Almeida, T.A. &amp; Hidalgo, J.M.G. (2011), <a href="https://archive.ics.uci.edu/dataset/228/sms+spam+collection" target="_blank" rel="noopener">UCI SMS Spam Collection (Dataset 228)</a>. AI assistance was used for code structuring, UI/documentation drafting, and review; all metrics and tests were executed and verified locally.
@@ -739,6 +748,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
     const historyContainer = document.getElementById("history-container");
     const historyList = document.getElementById("history-list");
     const recentChecks = [];
+    let activePrediction = null;
 
     function pct(val) {
       return (val * 100).toFixed(1) + "%";
@@ -770,6 +780,10 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
     });
 
     clearBtn.addEventListener("click", () => {
+      activePrediction?.abort();
+      activePrediction = null;
+      predictBtn.disabled = false;
+      predictBtn.textContent = "Classify Message";
       smsInput.value = "";
       smsInput.dispatchEvent(new Event("input"));
       resultBox.className = "result-box";
@@ -786,25 +800,35 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
     predictBtn.addEventListener("click", runPrediction);
 
     async function runPrediction() {
+      activePrediction?.abort();
+      const request = new AbortController();
+      activePrediction = request;
+      const message = smsInput.value;
       predictBtn.disabled = true;
       predictBtn.textContent = "Classifying…";
       try {
         const resp = await fetch("/predict", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message: smsInput.value }),
+          body: JSON.stringify({ message }),
+          signal: request.signal,
         });
         const data = await resp.json();
         if (!resp.ok) {
           throw new Error(data.detail || "Prediction failed");
         }
-        renderPrediction(smsInput.value, data);
+        if (activePrediction === request) renderPrediction(message, data);
       } catch (err) {
-        resultNote.style.display = "block";
-        resultNote.textContent = "Error: " + err.message;
+        if (activePrediction === request) {
+          resultNote.style.display = "block";
+          resultNote.textContent = "Error: " + err.message;
+        }
       } finally {
-        predictBtn.disabled = false;
-        predictBtn.textContent = "Classify Message";
+        if (activePrediction === request) {
+          activePrediction = null;
+          predictBtn.disabled = false;
+          predictBtn.textContent = "Classify Message";
+        }
       }
     }
 
@@ -817,7 +841,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
       resultBox.className = `result-box ${label}`;
       verdictBadge.className = `verdict-badge ${label}`;
       verdictBadge.textContent = label.toUpperCase();
-      confidenceText.textContent = `Confidence: ${pct(topP)}`;
+      confidenceText.textContent = data.note ? "Fallback (not scored)" : `Top class score: ${pct(topP)}`;
 
       probHamVal.textContent = pct(hamP);
       probSpamVal.textContent = pct(spamP);
@@ -831,7 +855,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
         resultNote.style.display = "none";
       }
 
-      recentChecks.unshift({ text, label, topP });
+      recentChecks.unshift({ text, label, topP, fallback: Boolean(data.note) });
       if (recentChecks.length > 5) recentChecks.pop();
       renderHistory();
     }
@@ -845,7 +869,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
           const color = item.label === "spam" ? "var(--spam)" : "var(--ham)";
           return `<div class="history-item" data-idx="${idx}">
             <span class="history-text">${preview}</span>
-            <strong style="color:${color};white-space:nowrap;">${item.label.toUpperCase()} (${pct(item.topP)})</strong>
+            <strong style="color:${color};white-space:nowrap;">${item.label.toUpperCase()} (${item.fallback ? "fallback" : pct(item.topP)})</strong>
           </div>`;
         })
         .join("");
@@ -901,7 +925,7 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
             const cls = k === m.selected_model ? "highlight-row" : "";
             const badge = k === m.selected_model ? " (Selected)" : "";
             return `<tr class="${cls}">
-              <td>${names[k] || k}${badge}</td>
+              <td>${escapeHtml(names[k] || k)}${badge}</td>
               <td>${fmt(v.accuracy)}</td>
               <td>${fmt(v.spam_precision)}</td>
               <td>${fmt(v.spam_recall)}</td>
@@ -922,6 +946,16 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
             <div class="cm-cell cm-err"><div class="cm-num">${cm[1][0]}</div><div class="cm-cap">False Negative (Spam Missed)</div></div>
             <div class="cm-cell cm-good"><div class="cm-num">${cm[1][1]}</div><div class="cm-cap">True Positive (Spam Caught)</div></div>
           `;
+          document.getElementById("test-outcome").textContent =
+            `${names[m.selected_model] || m.selected_model} produced ${cm[0][1]} false alarms and ${cm[1][0]} missed spam messages on the held-out test set.`;
+          const cutoffRows = m.operating_point?.oof_threshold_comparison ?? [];
+          document.getElementById("cutoff-table-body").innerHTML = cutoffRows.map((row) => {
+            const isDefault = row.spam_score_cutoff === m.operating_point.spam_score_cutoff;
+            return `<tr class="${isDefault ? "highlight-row" : ""}">
+              <td>${row.spam_score_cutoff.toFixed(2)}${isDefault ? " (default)" : ""}</td>
+              <td>${row.false_positives}</td><td>${row.false_negatives}</td><td>${pct(row.spam_recall)}</td>
+            </tr>`;
+          }).join("");
         }
 
         if (e && e.message_length_by_class) {
@@ -939,11 +973,12 @@ uvicorn app:app --host 127.0.0.1 --port 8000</code></pre>
         }
 
         if (rep.misclassified_examples && rep.misclassified_examples.length) {
-          const errRows = rep.misclassified_examples.slice(0, 8).map((row) => {
+          const errRows = rep.misclassified_examples.map((row) => {
             const predColor = row.predicted === "spam" ? "var(--spam)" : "var(--ham)";
             return `<tr>
               <td><strong>${escapeHtml(row.actual)}</strong></td>
               <td style="color:${predColor};font-weight:700;">${escapeHtml(row.predicted)}</td>
+              <td>${pct(Number(row.spam_score))}</td>
               <td>${escapeHtml(row.text)}</td>
             </tr>`;
           });

@@ -1,6 +1,20 @@
 {
+  "dataset_sha256_lf": "7d039a24a6083ed9ef0f806ebad56bbb976e3aeb8de05669173bfdc4996c239d",
+  "split": {
+    "test_fraction": 0.2,
+    "random_state": 42,
+    "train_class_counts": {
+      "ham": 3613,
+      "spam": 514
+    },
+    "test_class_counts": {
+      "ham": 904,
+      "spam": 128
+    },
+    "normalized_text_overlap": 0
+  },
   "environment": {
-    "python": "3.13.6",
+    "python": "3.13.9",
     "scikit_learn": "1.6.1",
     "pandas": "2.2.3",
     "numpy": "2.2.2"
@@ -11,6 +25,11 @@
   },
   "selected_model": "logistic_regression",
   "selection_rule": "Highest mean CV spam F1, then recall, then precision",
+  "cv_settings": {
+    "n_splits": 5,
+    "shuffle": true,
+    "random_state": 42
+  },
   "cross_validation": {
     "dummy": {
       "accuracy": {
@@ -66,6 +85,36 @@
         "std": 0.01638689275972042
       }
     }
+  },
+  "operating_point": {
+    "decision_rule": "Predict spam when its score is greater than 0.50; ties go to ham.",
+    "spam_score_cutoff": 0.5,
+    "oof_threshold_comparison": [
+      {
+        "spam_score_cutoff": 0.3,
+        "false_positives": 103,
+        "false_negatives": 24,
+        "ham_false_positive_rate": 0.028508164959867147,
+        "spam_precision": 0.8263069139966274,
+        "spam_recall": 0.953307392996109
+      },
+      {
+        "spam_score_cutoff": 0.5,
+        "false_positives": 26,
+        "false_negatives": 33,
+        "ham_false_positive_rate": 0.0071962358151120955,
+        "spam_precision": 0.9487179487179487,
+        "spam_recall": 0.9357976653696498
+      },
+      {
+        "spam_score_cutoff": 0.7,
+        "false_positives": 11,
+        "false_negatives": 60,
+        "ham_false_positive_rate": 0.003044561306393579,
+        "spam_precision": 0.9763440860215054,
+        "spam_recall": 0.8832684824902723
+      }
+    ]
   },
   "test": {
     "accuracy": 0.9854651162790697,

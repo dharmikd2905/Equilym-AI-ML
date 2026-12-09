@@ -1,116 +1,86 @@
-# SMS Spam Detection — Technical Assessment Set D
+# SMS Spam Detection · Assessment Set D
 
-Leakage-safe binary text classification of the UCI SMS Spam Collection using Python 3.10+ and scikit-learn.
+A leakage-safe TF-IDF classifier for the UCI SMS Spam Collection, with a reproducible evaluation, a one-SMS CLI, and an optional FastAPI dashboard. The selected model achieved **98.55% accuracy and 0.942 spam F1** on 1,032 held-out messages: **8 false alarms and 7 missed spam messages**.
 
-## System requirements & installation
+## Run it
 
-- **Python:** 3.10 or newer (verified on Python 3.13.6; standard CPU only, no GPU required).
-- **Dependencies:** Pinned in `requirements.txt` (`pandas`, `scikit-learn`, `matplotlib`, `joblib`, `fastapi`, `uvicorn`).
-
-```powershell
-py -3.10 -m venv .venv
-.venv\Scripts\Activate.ps1
-python -m pip install -r requirements.txt
-```
-
-## Dataset
-
-The corpus is included as `SMSSpamCollection` from the [UCI SMS Spam Collection](https://archive.ics.uci.edu/dataset/228/sms+spam+collection) ([archive zip](https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip)), compiled by Almeida and Hidalgo (2011). Each line is formatted as `<label>\t<message>` with 5,574 raw English SMS records (`4,827` ham, `747` spam). Cite the UCI dataset when reusing this work.
-
-Generated misclassification outputs mask URLs, email addresses, PO boxes, postcodes, phone/number sequences, currency amounts, and personal names appearing in held-out error examples.
-
-## Exact commands to train, predict, test, and serve
+Python 3.10–3.13 is supported by the pinned packages; no GPU or data download is required for this checkout. Run these commands from the repository root.
 
 ```powershell
-# 1. Train & evaluate (generates model, metrics, plots, and error analysis in artifacts/)
-python train.py --data SMSSpamCollection --output-dir artifacts
-
-# 2. Predict on one plain-text SMS (or from example_sms.txt)
-python predict.py "Congratulations! You have won a prize. Reply now to claim your reward."
-python predict.py --file example_sms.txt
-
-# 3. Run automated tests (requires pytest)
-python -m pytest -v
-
-# 4. Optional bonus: launch FastAPI /predict service
-uvicorn app:app --host 127.0.0.1 --port 8000
+py -3.13 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\python.exe predict.py --file example_sms.txt
+.venv\Scripts\python.exe train.py --data SMSSpamCollection --output-dir artifacts
 ```
 
-When the FastAPI server is running:
-- **Interactive Web Dashboard & Documentation UI:** `http://127.0.0.1:8000/` (live classifier, CV/test metrics, confusion matrix, EDA figures, masked error analysis, and API/CLI reference)
-- **OpenAPI / Swagger Docs & ReDoc:** `http://127.0.0.1:8000/docs` and `http://127.0.0.1:8000/redoc`
-- **API Endpoints:** `GET /health`, `GET /api/report`, and `POST /predict` (e.g., `{"message":"Free entry in 2 a wkly comp to win FA Cup final tkts"}`). Non-string `message` values return HTTP 422 (`StrictStr` validation).
+On macOS/Linux, create the environment with `python3 -m venv .venv` and replace `.venv\Scripts\python.exe` with `.venv/bin/python`. With the environment activated, predict from a single string with `python predict.py "Hey, are we still meeting for lunch at 1pm?"`. The committed joblib file includes both the fitted TF-IDF and classifier, so prediction can run before retraining. Load only model artifacts you trust.
 
-## Method and engineering decisions
+**Tests:** install `requirements-dev.txt` and run `python -m pytest -q`. The tests train again in a temporary directory, compare the regenerated scores and model predictions with the committed artifacts, and exercise the CLI and API. [Verify assignment](.github/workflows/verify.yml) runs the suite on Python 3.10 and 3.13 in GitHub Actions.
 
-- **EDA & label mapping:** Verified `ham` (negative/legitimate) and `spam` (positive/unsolicited) labels across all 5,574 rows. Found `0` empty/whitespace-only rows, `403` exact-text duplicates (`309` ham, `94` spam), and `12` additional whitespace/case-only near-duplicates (`0` conflicting-label rows).
-- **Pre-split duplicate policy:** Before splitting, empty rows are dropped, any normalized text with conflicting labels is dropped in full, and rows are deduplicated using a whitespace- and case-normalized key (retaining the first raw message text). This removes `415` duplicate rows, leaving `5,159` unique messages (`4,517` ham / `87.6%`, `642` spam / `12.4%`) and guarantees neither exact nor casing/whitespace-near-duplicate messages cross the train/test split (verified via post-split assertion).
-- **Message length findings:**
-  1. **Ham is right-skewed:** Ham averages `70.9` characters vs. a median of `53.0` (`p25=34`, `p75=91`, `max=910`), driven by a long tail of conversational multi-sentence messages.
-  2. **Spam is longer and left-skewed near the SMS limit:** Spam averages `137.5` characters vs. a median of `148.0` (`p25=131`, `p75=157`, `max=223`), roughly 2.8x longer by median than ham, as promotional/alert texts pack near the 160-character SMS ceiling while occasional short alerts pull the mean below the median.
-- **Leakage-safe splitting & pipeline:** Applied an `80/20` stratified split (`random_state=42`). Inside each `Pipeline`, `TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)` is fit **only** on training folds during 5-fold `StratifiedKFold(shuffle=True, random_state=42)` and on `X_train` before final evaluation.
-- **Model selection & operational trade-off:** Compared Dummy (`most_frequent`), Multinomial Naive Bayes (`alpha=0.3`), and class-weighted Logistic Regression (`C=3.0`, `class_weight="balanced"`). Models are selected by mean 5-fold CV **spam F1** (tie-broken by spam recall, then precision) because accuracy (`87.6%` majority baseline) masks minority-class failure.
-  - **False positives (ham blocked):** Legitimate messages flagged as spam risk users missing important personal or banking messages.
-  - **False negatives (spam allowed):** Spam messages missed reach the user's inbox as nuisance or phishing risk.
-  - Logistic Regression balances both (`0.938` precision, `0.945` recall on test) without Naive Bayes's stricter `0.846` recall. Production systems can tune the probability threshold to match specific business costs.
+**FastAPI bonus:** run `python -m uvicorn app:app --host 127.0.0.1 --port 8000`, then open `http://127.0.0.1:8000/` for the dashboard or `http://127.0.0.1:8000/docs` for Swagger. To call it from PowerShell:
 
-## Results
+```powershell
+Invoke-RestMethod -Uri http://127.0.0.1:8000/predict -Method Post -ContentType 'application/json' -Body '{"message":"Congratulations! Reply now to claim your prize."}'
+```
 
-Saved artifacts in `artifacts/`: `model.joblib`, `exploration.json`, `exploration.png`, `evaluation.png`, `metrics.json`, `cleaned_messages.csv`, and `misclassified_examples.csv`.
+CLI and API both use the same serialized pipeline and return `label` plus per-class `probabilities`. A blank or whitespace-only string returns a `ham` fallback with `{ "ham": 1.0, "spam": 0.0 }` and an explanatory `note`; this is not a model score. Python rejects non-strings with `TypeError`, and the API returns HTTP `422`. A missing model yields a clear CLI error or HTTP `503` for non-blank input.
 
-### 5-Fold Stratified Cross-Validation (Training Split)
+## Dataset, exploration, and split
 
-| Model | CV Accuracy | CV Spam Precision | CV Spam Recall | CV Spam F1 |
+The bundled `SMSSpamCollection` is the canonical labeled TSV from the [official UCI archive](https://archive.ics.uci.edu/static/public/228/sms+spam+collection.zip). Citation: Almeida, T. & Hidalgo, J. (2011). [SMS Spam Collection](https://doi.org/10.24432/C5CC84). UCI Machine Learning Repository. The [original dataset README](readme) is included. The LF-normalized source hash is recorded in [`artifacts/metrics.json`](artifacts/metrics.json).
+
+- **Labels and cleaning:** `ham` is the negative, legitimate class; `spam` is positive. The 5,574 records contained 4,827 ham, 747 spam, and no empty or whitespace-only texts. We found 403 exact repeat rows (309 ham, 94 spam) and 12 further case/whitespace repeats. The policy drops blank messages and all copies of conflicting-label texts (zero here), then keeps the first raw copy for each case/whitespace-normalized key.
+- **Balance and length:** The cleaned dataset has 5,159 messages (4,517 ham, 642 spam). Ham has a mean length of **70.9** versus a median of **53** characters; the long tail reaches 910. Spam is substantially longer by median (**148** characters, about 2.8× ham) but its mean is lower than its median (**137.5**); shorter spam texts pull it down, while the middle half lies between 131 and 157 characters.
+- **Split before fitting:** Stratified 80/20, `random_state=42`. Train: 4,127 (3,613 ham, 514 spam). Test: 1,032 (904 ham, 128 spam). The code checks there is no overlap in normalized texts. The normalization key is used only for deduplication; the model receives the original message text.
+
+![Cleaned class balance and message length distributions](artifacts/exploration.png)
+
+## Training-only model selection
+
+Each baseline uses the same `TfidfVectorizer(ngram_range=(1, 2), min_df=2, sublinear_tf=True)` inside a scikit-learn `Pipeline`. The vectorizer is fitted independently in each of five stratified folds (`shuffle=True, random_state=42`). Scores below are fold mean ± sample standard deviation. Models are ranked by mean spam F1, then recall, then precision. Refit the winner on all training data before evaluating it on the test set.
+
+| Model | Accuracy | Spam precision | Spam recall | Spam F1 |
 | --- | ---: | ---: | ---: | ---: |
-| Dummy (`most_frequent`) | 0.875 ± 0.001 | 0.000 ± 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 |
-| Multinomial Naive Bayes (`alpha=0.3`) | 0.981 ± 0.005 | 1.000 ± 0.000 | 0.846 ± 0.043 | 0.916 ± 0.025 |
-| **Logistic Regression (`balanced`, `C=3.0`)** | **0.986 ± 0.004** | **0.949 ± 0.019** | **0.936 ± 0.015** | **0.942 ± 0.016** |
+| Dummy (most frequent) | 0.875 ± 0.001 | 0.000 ± 0.000 | 0.000 ± 0.000 | 0.000 ± 0.000 |
+| Multinomial NB (`alpha=0.3`) | 0.981 ± 0.005 | 1.000 ± 0.000 | 0.846 ± 0.043 | 0.916 ± 0.025 |
+| **Logistic Regression** (`balanced`, `C=3.0`) | **0.986 ± 0.004** | **0.949 ± 0.019** | **0.936 ± 0.015** | **0.942 ± 0.016** |
 
-### Held-Out Test Evaluation (Selected: Logistic Regression)
+The dummy never catches spam despite 87.5% CV accuracy. Naive Bayes emitted no false alarms in these folds but missed more spam. Logistic Regression caught about nine more spam messages per 100 actual spam messages in CV, with a modest loss of precision.
 
-- **Accuracy:** `0.985` (`98.55%`)
-- **Spam Precision:** `0.938`
-- **Spam Recall:** `0.945`
-- **Spam F1:** `0.942`
-- **Confusion Matrix** (rows = actual `[ham, spam]`, columns = predicted `[ham, spam]`): `[[896, 8], [7, 121]]`
-  - `8` ham false positives (false alarms, `0.9%` of ham)
-  - `7` spam false negatives (missed spam, `5.5%` of spam)
+### Operating point: false alarms vs. missed spam
 
-![EDA plots](artifacts/exploration.png)
-![Model comparison and confusion matrix](artifacts/evaluation.png)
+The default flags spam when its model score is **above 0.50**. To quantify alternatives without using the holdout, predict each training SMS with a pipeline fitted on the other four folds. Pooled counts and rates for the selected configuration:
 
-### Representative Held-Out Misclassifications (Masked)
+| Spam score cutoff | False alarms / 3,613 ham | Missed spam / 514 spam | Spam recall |
+| ---: | ---: | ---: | ---: |
+| 0.30 | 103 (2.85%) | 24 | 95.33% |
+| **0.50 (default)** | **26 (0.72%)** | **33** | **93.58%** |
+| 0.70 | 11 (0.30%) | 60 | 88.33% |
 
-All 15 held-out errors (masked) are recorded in `artifacts/misclassified_examples.csv`. Three representative cases:
+Using 0.30 catches 9 additional spam messages and flags 77 additional legitimate messages. Using 0.70 spares 15 legitimate flags but lets 27 more spam messages through. For this demonstration, keep 0.50 as a review flag, not an irreversible delete rule. The alternative cutoffs were not evaluated on the test set. Out-of-fold scores for the selected model are descriptive, not an independent performance estimate.
 
-| Actual | Predicted | Masked Message | Why Misclassified |
-| --- | --- | --- | --- |
-| ham | spam | `"Sir, i am waiting for your call, once free please call me."` | Conversational ham using spam-associated tokens (`call`, `free`, `please call`). |
-| ham | spam | `"Please protect yourself from e-threats. SIB never asks for sensitive information like Passwords,ATM/SMS PIN thru email. Never share your password with anybody."` | Legitimate security advisory sharing financial/credential vocabulary with phishing spam. |
-| spam | ham | `Sorry I missed your call let's talk when you have the time. I'm on [PHONE/NUMBER]` | Conversational pretext ("missed your call") imitating ordinary ham phrasing rather than overt promotional text. |
+## Held-out evaluation and errors
 
-## Inference behavior
+**Accuracy 98.55% · Spam precision 93.80% · Spam recall 94.53% · Spam F1 0.9416.** The confusion matrix is `[[896, 8], [7, 121]]` in actual/predicted `[ham, spam]` order. A false positive hides legitimate text if flags are blocked (8/904 ham, 0.88%); a false negative lets potential scams or promotions reach the inbox (7/128 spam, 5.47%).
 
-`predict.py` caches the loaded `joblib` Pipeline (invalidating automatically if `model.joblib` changes) and returns `label` plus per-class `probabilities`:
-- Raises `TypeError` for non-string input (`predict(123)`, `predict(None)`).
-- Returns a documented safe default `{"label": "ham", "probabilities": {"ham": 1.0, "spam": 0.0}}` for empty or whitespace-only strings, as TF-IDF has no tokens to score.
+![Cross-validation scores and held-out confusion matrix](artifacts/evaluation.png)
 
-## Special reasoning question
+Three representative held-out errors; scores are from the originals and shown to three decimals:
 
-> **Why can fitting TF-IDF before train/test splitting inflate test performance even if the model never sees test labels?**
+1. **Ham → spam (0.612):** “Sir, i am waiting for your call, once free please call me.” The learned `call`, `free`, and `please call` features pushed the logit toward spam, despite the ordinary callback context.
+2. **Ham → spam (0.638):** “Please protect yourself from e-threats. [ORGANIZATION] never asks for sensitive information like Passwords,ATM/SMS PIN thru email.” This legitimate warning shares vocabulary with spam; `sms`, `your`, and `information` pushed the score upward.
+3. **Spam → ham (0.155):** “Sorry I missed your call let's talk when you have the time. I'm on [PHONE/NUMBER]”. The callback pretext sounds conversational. The model reacted to words such as `call`, but the overall score stayed well below 0.50.
 
-Fitting `TfidfVectorizer` on the combined dataset exposes the vectorizer to test-set texts before evaluation:
-1. **Vocabulary leakage:** Tokens appearing only or predominantly in the test set enter the learned vocabulary (and pass `min_df` thresholds) instead of being treated as unseen out-of-vocabulary terms at test time.
-2. **IDF statistic leakage:** Document-frequency counts from the test split shift IDF weights across the entire corpus, subtly adapting feature scaling to the test distribution.
+[`artifacts/misclassified_examples.csv`](artifacts/misclassified_examples.csv) has all 15 errors, with structured identifiers and known personal names masked. The heuristic is not a general-purpose anonymizer. The run emits no second raw-text copy of the dataset. [`artifacts/exploration.json`](artifacts/exploration.json) and [`artifacts/metrics.json`](artifacts/metrics.json) hold exact figures, split metadata, and the threshold comparison.
 
-Even without test labels, this breaks evaluation independence and can produce optimistically biased metrics. Placing `TfidfVectorizer` inside the `Pipeline` ensures vocabulary and IDF statistics are learned strictly from each training fold.
+## Why fitting TF-IDF before splitting is leakage
 
-## Known limitations
+TF-IDF learns from documents, not labels. With `min_df=2`, a term that appears in one training SMS and one held-out SMS would be retained by a vectorizer fit on both, although it should be dropped by a training-only fit. Held-out documents also change the document-frequency and corpus-size terms in IDF, altering the scaling of shared words. The classifier then trains on features already influenced by the holdout; this can inflate metrics, although it does not necessarily do so. Putting the vectorizer inside the [scikit-learn pipeline](https://scikit-learn.org/1.6/common_pitfalls.html#data-leakage) confines fitting to each training fold and the final training split.
 
-- The UCI corpus is a relatively small, older English SMS dataset (2011); modern spam phrasing, URLs, and carrier patterns evolve over time.
-- Linear TF-IDF models capture bag-of-n-gram statistics rather than deep conversational intent, causing edge errors on polite callback pretexts or legitimate banking/security advisories.
-- Default `predict_proba` argmax (0.50 threshold) is used rather than a cost-calibrated threshold tailored to a specific carrier SLA.
+## Limitations
+
+This is an older, predominantly English dataset. Exact and case/whitespace deduplication do not catch paraphrases or entire campaigns, and the random holdout does not measure future-message, sender, or cross-language generalization. Class weighting and the absence of a calibration step mean the reported `predict_proba` values are model scores, not verified real-world probabilities. Validate on newer data with realistic spam prevalence before choosing a cutoff for automatic filtering.
 
 ## AI assistance disclosure
 
-An AI assistant provided substantive help with code structuring, feature and plotting enhancements, test suite authoring, and documentation review. All code, cross-validation runs, held-out metrics, and tests were executed and verified locally.
+The original repository disclosed substantive AI assistance. This revision also used Grok Build to audit the rubric, modify the training and inference code, add the training-only cutoff analysis and verification tests, update the dashboard and documentation, and run training and tests. The reported results are generated by the committed code.

@@ -1,16 +1,16 @@
-text,actual,predicted
-"Sir, i am waiting for your call, once free please call me.",ham,spam
-I'm at home. Please call,ham,spam
-Sorry I missed your call let's talk when you have the time. I'm on [PHONE/NUMBER],spam,ham
-I'm at work. Please call,ham,spam
-Glad to see your reply.,ham,spam
-"LookAtMe!: Thanks for your purchase of a video clip from LookAtMe!, you've been charged 35p. Think you can do better? Why not send a video in a MMSto [PHONE/NUMBER].",spam,ham
-Sorry! U can not unsubscribe yet. THE MOB offer package has a min term of 54 weeks> pls resubmit request after expiry. Reply THEMOB HELP 4 more info,spam,ham
-Are you free now?can i call now?,ham,spam
-Babe: U want me dont u baby! Im nasty and have a thing 4 filthyguys. Fancy a rude time with a sexy bitch. How about we go slo n hard! Txt XXX SLO(4msgs),spam,ham
-Your daily text from me – a favour this time,ham,spam
-Dont you have message offer,ham,spam
-"Please protect yourself from e-threats. SIB never asks for sensitive information like Passwords,ATM/SMS PIN thru email. Never share your password with anybody.",ham,spam
-dating:i have had two of these. Only started after i sent a text to talk sport radio last week. Any connection do you think or coincidence?,spam,ham
-"Hi this is [NAME], we will be sending you a free phone number in a couple of days, which will give you an access to all the adult parties...",spam,ham
-ASKED 3MOBILE IF [PHONE/NUMBER] CHATLINES INCLU IN FREE MINS. INDIA CUST SERVs SED YES. L8ER GOT MEGA BILL. 3 DONT GIV A SHIT. BAILIFF DUE IN DAYS. I O [AMOUNT] 3 WANT [AMOUNT],spam,ham
+text,actual,predicted,spam_score
+"Sir, i am waiting for your call, once free please call me.",ham,spam,0.611756
+I'm at home. Please call,ham,spam,0.629845
+Sorry I missed your call let's talk when you have the time. I'm on [PHONE/NUMBER],spam,ham,0.155059
+I'm at work. Please call,ham,spam,0.641953
+Glad to see your reply.,ham,spam,0.661926
+"LookAtMe!: Thanks for your purchase of a video clip from LookAtMe!, you've been charged [AMOUNT]. Think you can do better? Why not send a video in a MMSto [PHONE/NUMBER].",spam,ham,0.337151
+Sorry! U can not unsubscribe yet. THE MOB offer package has a min term of 54 weeks> pls resubmit request after expiry. Reply THEMOB HELP 4 more info,spam,ham,0.455485
+Are you free now?can i call now?,ham,spam,0.587215
+Babe: U want me dont u baby! Im nasty and have a thing 4 filthyguys. Fancy a rude time with a sexy bitch. How about we go slo n hard! Txt XXX SLO(4msgs),spam,ham,0.192544
+Your daily text from me – a favour this time,ham,spam,0.650239
+Dont you have message offer,ham,spam,0.564584
+"Please protect yourself from e-threats. SIB never asks for sensitive information like Passwords,ATM/SMS PIN thru email. Never share your password with anybody.",ham,spam,0.637806
+dating:i have had two of these. Only started after i sent a text to talk sport radio last week. Any connection do you think or coincidence?,spam,ham,0.245102
+"Hi this is [NAME], we will be sending you a free phone number in a couple of days, which will give you an access to all the adult parties...",spam,ham,0.239207
+ASKED 3MOBILE IF [PHONE/NUMBER] CHATLINES INCLU IN FREE MINS. INDIA CUST SERVs SED YES. L8ER GOT MEGA BILL. 3 DONT GIV A SHIT. BAILIFF DUE IN DAYS. I O [AMOUNT] 3 WANT [AMOUNT],spam,ham,0.165017

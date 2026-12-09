@@ -1,0 +1,4 @@
+# Match the official archive's LF line endings on every checkout.
+/SMSSpamCollection text eol=lf
+/artifacts/*.joblib binary
+/artifacts/*.png binary

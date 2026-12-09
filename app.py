@@ -4,10 +4,10 @@ from __future__ import annotations
 import csv
 import json
 from pathlib import Path
+from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictStr
 
 from predict import predict
@@ -22,18 +22,15 @@ Leakage-safe NLP classifier for binary SMS spam detection (**ham** vs. **spam**)
 
 ### Features
 - **Interactive Web UI:** Available at [`/`](/) for live classification, EDA charts, CV metrics, and error analysis.
-- **TF-IDF + Balanced Logistic Regression Pipeline:** `(1, 2)`-gram sublinear TF-IDF fit strictly inside training folds.
-- **Strict Input Validation:** Non-string `message` payloads are rejected with `HTTP 422`; blank strings return a documented safe `ham` default.
+- **TF-IDF + classifier Pipeline:** `(1, 2)`-gram sublinear TF-IDF fit strictly inside each training fold.
+- **Strict Input Validation:** Non-string `message` payloads are rejected with `HTTP 422`; blank strings return a documented `ham` fallback.
 """
 
 app = FastAPI(
     title="SMS Spam Detection — Set D",
     description=API_DESCRIPTION,
-    version="1.1.0",
+    version="1.2.0",
 )
-
-if ARTIFACTS_DIR.exists():
-    app.mount("/artifacts", StaticFiles(directory=ARTIFACTS_DIR), name="artifacts")
 
 
 class PredictionRequest(BaseModel):
@@ -49,7 +46,7 @@ class PredictionRequest(BaseModel):
 class PredictionResponse(BaseModel):
     """Predicted label and class probabilities."""
 
-    label: str = Field(..., examples=["spam"])
+    label: Literal["ham", "spam"] = Field(..., examples=["spam"])
     probabilities: dict[str, float] = Field(..., examples=[{"ham": 0.0081, "spam": 0.9919}])
     note: str | None = Field(default=None, description="Optional operational note (e.g., blank-input default).")
 
@@ -71,6 +68,17 @@ def _load_misclassifications(path: Path) -> list[dict[str, str]]:
 def index() -> FileResponse:
     """Serve the interactive SMS Spam Detection web dashboard."""
     return FileResponse(STATIC_DIR / "index.html")
+
+
+@app.get("/artifacts/{filename}", include_in_schema=False)
+def report_figure(filename: str) -> FileResponse:
+    """Serve the dashboard figures, not the rest of the artifact directory."""
+    if filename not in {"exploration.png", "evaluation.png"}:
+        raise HTTPException(status_code=404, detail="Figure not found.")
+    path = ARTIFACTS_DIR / filename
+    if not path.is_file():
+        raise HTTPException(status_code=404, detail="Figure not found.")
+    return FileResponse(path, media_type="image/png")
 
 
 @app.get("/health", summary="Health check", tags=["System"])
@@ -95,7 +103,11 @@ def get_report() -> dict:
     response_model_exclude_none=True,
     summary="Classify one plain-text SMS",
     tags=["Inference"],
+    responses={503: {"description": "Trained pipeline unavailable"}},
 )
 def predict_sms(request: PredictionRequest) -> dict:
     """Classify one SMS message as `ham` or `spam` with class probabilities."""
-    return predict(request.message)
+    try:
+        return predict(request.message)
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=503, detail="Trained model unavailable. Run train.py first.") from exc

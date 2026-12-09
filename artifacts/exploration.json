@@ -10,6 +10,7 @@
   },
   "empty_messages_removed": 0,
   "conflicting_label_rows_removed": 0,
+  "exact_duplicate_rows_found": 403,
   "exact_duplicate_rows_removed": 403,
   "exact_duplicates_by_class": {
     "ham": 309,

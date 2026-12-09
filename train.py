@@ -5,9 +5,14 @@ import argparse
 import json
 import platform
 import re
+from hashlib import sha256
 from pathlib import Path
 
 import joblib
+import matplotlib
+
+matplotlib.use("Agg")
+
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
@@ -23,12 +28,16 @@ from sklearn.metrics import (
     precision_score,
     recall_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate, train_test_split
+from sklearn.model_selection import StratifiedKFold, cross_val_predict, cross_validate, train_test_split
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import Pipeline
 
 SEED = 42
 LABELS = {"ham", "spam"}
+LABEL_ORDER = ["ham", "spam"]
+TEST_FRACTION = 0.2
+CV_FOLDS = 5
+DEFAULT_THRESHOLD = 0.5
 SCORING = {
     "accuracy": "accuracy",
     "spam_precision": make_scorer(precision_score, pos_label="spam", zero_division=0),
@@ -60,16 +69,18 @@ def resolve_data_path(data_arg: Path | None) -> Path:
 def load_messages(path: Path) -> pd.DataFrame:
     """Read UCI's label<TAB>message format, preserving embedded tabs in text."""
     rows = []
-    for line_number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
-        if not line.strip():
-            continue
-        label, sep, text = line.partition("\t")
-        if not sep:
-            raise ValueError(f"Line {line_number} has no tab separator")
-        label = label.strip().lower()
-        if label not in LABELS:
-            raise ValueError(f"Line {line_number} has unknown label {label!r}")
-        rows.append((label, text))
+    with path.open(encoding="utf-8-sig") as source:
+        for line_number, raw_line in enumerate(source, 1):
+            line = raw_line.removesuffix("\n")
+            if not line.strip():
+                continue
+            label, sep, text = line.partition("\t")
+            if not sep:
+                raise ValueError(f"Line {line_number} has no tab separator")
+            label = label.strip().lower()
+            if label not in LABELS:
+                raise ValueError(f"Line {line_number} has unknown label {label!r}")
+            rows.append((label, text))
     if not rows:
         raise ValueError("Dataset contains no labeled messages")
     return pd.DataFrame(rows, columns=["label", "text"])
@@ -86,20 +97,19 @@ def clean_and_deduplicate(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     empty_count = int(raw.text.str.strip().eq("").sum())
     non_empty = raw.loc[raw.text.str.strip().ne("")].copy()
 
-    exact_dups_by_class = {
-        k: int(v)
-        for k, v in non_empty.loc[non_empty.duplicated(subset="text", keep="first"), "label"]
-        .value_counts()
-        .to_dict()
-        .items()
-    }
-    exact_dup_count = int(non_empty.duplicated(subset="text", keep="first").sum())
-
+    exact_duplicates_found = int(non_empty.duplicated(subset="text").sum())
     non_empty["dedup_key"] = normalize_for_dedup(non_empty["text"])
     label_counts = non_empty.groupby("dedup_key").label.nunique()
     conflict_keys = set(label_counts[label_counts > 1].index)
     conflicts_removed = int(non_empty.dedup_key.isin(conflict_keys).sum())
-    resolved = non_empty.loc[~non_empty.dedup_key.isin(conflict_keys)].copy()
+    resolved = non_empty.loc[~non_empty.dedup_key.isin(conflict_keys)]
+
+    exact_repeats = resolved.duplicated(subset="text", keep="first")
+    exact_dups_by_class = {
+        k: int(v)
+        for k, v in resolved.loc[exact_repeats, "label"].value_counts().items()
+    }
+    exact_dup_count = int(exact_repeats.sum())
 
     total_dup_count = int(resolved.duplicated(subset="dedup_key", keep="first").sum())
     data = (
@@ -107,8 +117,8 @@ def clean_and_deduplicate(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         .drop(columns=["dedup_key"])
         .reset_index(drop=True)
     )
-    if data.label.value_counts().min() < 5:
-        raise ValueError("Each class needs at least five examples for 5-fold CV")
+    if set(data.label) != LABELS or data.label.value_counts().min() < CV_FOLDS:
+        raise ValueError("Both ham and spam need at least five unique messages after cleaning.")
 
     lengths = data.text.str.len()
     length_stats = {}
@@ -130,6 +140,7 @@ def clean_and_deduplicate(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "label_mapping": {"ham": "legitimate (negative)", "spam": "unsolicited (positive)"},
         "empty_messages_removed": empty_count,
         "conflicting_label_rows_removed": conflicts_removed,
+        "exact_duplicate_rows_found": exact_duplicates_found,
         "exact_duplicate_rows_removed": exact_dup_count,
         "exact_duplicates_by_class": exact_dups_by_class,
         "whitespace_case_near_duplicates_removed": total_dup_count - exact_dup_count,
@@ -137,7 +148,7 @@ def clean_and_deduplicate(raw: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "rows_after_cleaning": int(len(data)),
         "class_counts": {k: int(v) for k, v in data.label.value_counts().to_dict().items()},
         "message_length_by_class": length_stats,
-        "split": {"train_fraction": 0.8, "test_fraction": 0.2, "random_state": SEED},
+        "split": {"train_fraction": 1 - TEST_FRACTION, "test_fraction": TEST_FRACTION, "random_state": SEED},
         "duplicate_policy": (
             "Remove empty/whitespace-only messages; drop all rows for normalized texts with "
             "conflicting labels; deduplicate by whitespace- and case-normalized text (retaining "
@@ -166,13 +177,13 @@ def make_pipeline(model) -> Pipeline:
 
 
 def mask_sensitive(text: str) -> str:
-    """Redact URLs, emails, amounts, postcodes/PO boxes, phone/number sequences, and known names."""
+    """Best-effort redaction of structured identifiers and known corpus names."""
     text = re.sub(r"https?://\S+|www\.\S+", "[URL]", text, flags=re.I)
     text = re.sub(r"[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", "[EMAIL]", text)
     text = re.sub(r"\bPO\s*BOX\s*[A-Z0-9]+\b", "[POBOX]", text, flags=re.I)
     text = re.sub(r"\b[A-Z]{1,2}\d[A-Z\d]?\s*\d[A-Z]{2}\b", "[POSTCODE]", text, flags=re.I)
-    text = re.sub(r"(?:£|\$)\s*\d+(?:\.\d+)?", "[AMOUNT]", text)
-    text = re.sub(r"(?<!\w)\+?\d[\d ()-]{2,}\d(?!\w)", "[PHONE/NUMBER]", text)
+    text = re.sub(r"[$£€]\s*\d[\d,.]*|\b\d+(?:\.\d+)?\s?p\b", "[AMOUNT]", text, flags=re.I)
+    text = re.sub(r"(?<!\d)(?:\+\d|\(?\d)[\d ().-]{2,}\d(?!\d)", "[PHONE/NUMBER]", text)
     # Redact personal names occurring in held-out corpus error examples.
     text = re.sub(r"\b(?:Lucy|Amy)\b", "[NAME]", text, flags=re.I)
     return text[:240] + ("…" if len(text) > 240 else "")
@@ -308,6 +319,19 @@ def plot_evaluation(results: dict, chosen_name: str, test_metrics: dict, out: Pa
     plt.close(fig)
 
 
+def make_cv() -> StratifiedKFold:
+    return StratifiedKFold(n_splits=CV_FOLDS, shuffle=True, random_state=SEED)
+
+
+def class_counts(labels: pd.Series) -> dict[str, int]:
+    return {label: int(labels.eq(label).sum()) for label in LABEL_ORDER}
+
+
+def dataset_fingerprint(path: Path) -> str:
+    """Hash the source bytes with LF newlines regardless of checkout settings."""
+    return sha256(path.read_bytes().replace(b"\r\n", b"\n").replace(b"\r", b"\n")).hexdigest()
+
+
 def evaluate_models(X_train: pd.Series, y_train: pd.Series) -> tuple[dict, dict, str]:
     """Run 5-fold stratified CV on candidate models and select the best by spam F1."""
     models = {
@@ -317,11 +341,10 @@ def evaluate_models(X_train: pd.Series, y_train: pd.Series) -> tuple[dict, dict,
             max_iter=2000, C=3.0, class_weight="balanced", random_state=SEED
         ),
     }
-    cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=SEED)
     results = {}
     for name, estimator in models.items():
         scores = cross_validate(
-            make_pipeline(estimator), X_train, y_train, cv=cv, scoring=SCORING, n_jobs=-1
+            make_pipeline(estimator), X_train, y_train, cv=make_cv(), scoring=SCORING, error_score="raise"
         )
         results[name] = {
             metric: {
@@ -341,6 +364,45 @@ def evaluate_models(X_train: pd.Series, y_train: pd.Series) -> tuple[dict, dict,
     return models, results, chosen_name
 
 
+def evaluate_thresholds(estimator, X_train: pd.Series, y_train: pd.Series) -> list[dict]:
+    """Compare review policies on training-only out-of-fold predictions."""
+    # cross_val_predict columns follow alphabetical class order: ham, spam.
+    spam_scores = cross_val_predict(
+        make_pipeline(estimator), X_train, y_train, cv=make_cv(), method="predict_proba"
+    )[:, LABEL_ORDER.index("spam")]
+    policies = []
+    for cutoff in (0.30, DEFAULT_THRESHOLD, 0.70):
+        prediction = np.where(spam_scores > cutoff, "spam", "ham")
+        tn, fp, fn, tp = confusion_matrix(y_train, prediction, labels=LABEL_ORDER).ravel()
+        policies.append(
+            {
+                "spam_score_cutoff": cutoff,
+                "false_positives": int(fp),
+                "false_negatives": int(fn),
+                "ham_false_positive_rate": float(fp / (tn + fp)),
+                "spam_precision": float(precision_score(y_train, prediction, pos_label="spam", zero_division=0)),
+                "spam_recall": float(recall_score(y_train, prediction, pos_label="spam", zero_division=0)),
+            }
+        )
+    return policies
+
+
+def make_error_report(
+    X_test: pd.Series, y_test: pd.Series, predictions: np.ndarray, spam_scores: np.ndarray
+) -> pd.DataFrame:
+    errors = pd.DataFrame(
+        {
+            "text": X_test.to_numpy(),
+            "actual": y_test.to_numpy(),
+            "predicted": predictions,
+            "spam_score": spam_scores,
+        }
+    )
+    errors = errors.loc[errors.actual != errors.predicted].copy()
+    errors["text"] = errors.text.map(mask_sensitive)
+    return errors
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", type=Path, default=None, help="Path to SMSSpamCollection file")
@@ -349,35 +411,43 @@ def main() -> None:
 
     data_path = resolve_data_path(args.data)
     out = args.output_dir
-    out.mkdir(parents=True, exist_ok=True)
-
     raw = load_messages(data_path)
     data, summary = clean_and_deduplicate(raw)
-    data.to_csv(out / "cleaned_messages.csv", index=False)
-    (out / "exploration.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
-    plot_exploration(data, out)
 
     X_train, X_test, y_train, y_test = train_test_split(
-        data.text, data.label, test_size=0.2, stratify=data.label, random_state=SEED
+        data.text, data.label, test_size=TEST_FRACTION, stratify=data.label, random_state=SEED
     )
-    if set(normalize_for_dedup(X_train)).intersection(set(normalize_for_dedup(X_test))):
+    train_counts, test_counts = class_counts(y_train), class_counts(y_test)
+    if min(train_counts.values()) < CV_FOLDS or min(test_counts.values()) < 1:
+        raise ValueError("Need five examples of each class in training and one of each in the test split.")
+    overlap = set(normalize_for_dedup(X_train)).intersection(normalize_for_dedup(X_test))
+    if overlap:
         raise AssertionError("Duplicate message overlap across train/test split")
 
     models, results, chosen_name = evaluate_models(X_train, y_train)
+    threshold_report = evaluate_thresholds(models[chosen_name], X_train, y_train)
     fitted = make_pipeline(models[chosen_name]).fit(X_train, y_train)
     predictions = fitted.predict(X_test)
+    spam_scores = fitted.predict_proba(X_test)[:, list(fitted.classes_).index("spam")]
 
     test_metrics = {
         "accuracy": float(accuracy_score(y_test, predictions)),
         "spam_precision": float(precision_score(y_test, predictions, pos_label="spam", zero_division=0)),
         "spam_recall": float(recall_score(y_test, predictions, pos_label="spam", zero_division=0)),
         "spam_f1": float(f1_score(y_test, predictions, pos_label="spam", zero_division=0)),
-        "confusion_matrix_labels": ["ham", "spam"],
-        "confusion_matrix": confusion_matrix(y_test, predictions, labels=["ham", "spam"]).tolist(),
+        "confusion_matrix_labels": LABEL_ORDER,
+        "confusion_matrix": confusion_matrix(y_test, predictions, labels=LABEL_ORDER).tolist(),
     }
 
-    joblib.dump(fitted, out / "model.joblib")
     metrics_payload = {
+        "dataset_sha256_lf": dataset_fingerprint(data_path),
+        "split": {
+            "test_fraction": TEST_FRACTION,
+            "random_state": SEED,
+            "train_class_counts": train_counts,
+            "test_class_counts": test_counts,
+            "normalized_text_overlap": len(overlap),
+        },
         "environment": {
             "python": platform.python_version(),
             "scikit_learn": sklearn.__version__,
@@ -390,18 +460,24 @@ def main() -> None:
         },
         "selected_model": chosen_name,
         "selection_rule": "Highest mean CV spam F1, then recall, then precision",
+        "cv_settings": {"n_splits": CV_FOLDS, "shuffle": True, "random_state": SEED},
         "cross_validation": results,
+        "operating_point": {
+            "decision_rule": "Predict spam when its score is greater than 0.50; ties go to ham.",
+            "spam_score_cutoff": DEFAULT_THRESHOLD,
+            "oof_threshold_comparison": threshold_report,
+        },
         "test": test_metrics,
     }
+    out.mkdir(parents=True, exist_ok=True)
+    joblib.dump(fitted, out / "model.joblib", compress=3)
+    (out / "exploration.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
     (out / "metrics.json").write_text(json.dumps(metrics_payload, indent=2), encoding="utf-8")
+    plot_exploration(data, out)
     plot_evaluation(results, chosen_name, test_metrics, out)
-
-    errors = pd.DataFrame(
-        {"text": X_test.to_numpy(), "actual": y_test.to_numpy(), "predicted": predictions}
+    make_error_report(X_test, y_test, predictions, spam_scores).to_csv(
+        out / "misclassified_examples.csv", index=False, float_format="%.6f"
     )
-    errors = errors.loc[errors.actual != errors.predicted].head(20).copy()
-    errors["text"] = errors.text.map(mask_sensitive)
-    errors.to_csv(out / "misclassified_examples.csv", index=False)
 
     print(
         json.dumps(
